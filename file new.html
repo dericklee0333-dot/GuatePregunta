@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GuatePregunta - Foro Ciudadano Guatemala</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+    body { font-family: 'Inter', sans-serif; background: #f8fafc; }
+    .hero-gradient { background: linear-gradient(135deg, #0f4c81 0%, #0284c7 60%, #0f4c81 100%); }
+    .card-hover { transition: all 0.2s ease; }
+    .card-hover:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(0,0,0,0.1); }
+    .nav-active { color: #0284c7; font-weight: 700; background: #f0f9ff; border-radius: 8px; }
+    .page { display: none; }
+    .page.active { display: block; }
+    .flag-stripe { height: 6px; background: linear-gradient(to right, #4997D0 33.3%, #ffffff 33.3%, #ffffff 66.6%, #4997D0 66.6%); }
+    .modal-overlay { backdrop-filter: blur(4px); }
+    .status-pendiente { background: #fef9c3; color: #854d0e; }
+    .status-respondida { background: #dcfce7; color: #166534; }
+    .status-publicada { background: #f3e8ff; color: #6b21a8; }
+    .status-rechazada { background: #fee2e2; color: #991b1b; }
+    .pulse-dot { animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+  </style>
+</head>
+<body class="text-gray-900">
+
+  <div class="flag-stripe"></div>
+
+  <!-- NAVBAR -->
+  <nav class="bg-white border-b border-gray-200 sticky top-0 z-50 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-3 cursor-pointer" onclick="navigateTo('home')">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center shadow-sm" style="background: linear-gradient(135deg, #0f4c81, #0284c7)">
+          <span class="text-white font-extrabold text-sm">GP</span>
+        </div>
+        <div>
+          <span class="font-extrabold text-lg"><span style="color:#0f4c81">Guate</span><span style="color:#0284c7">Pregunta</span></span>
+          <div class="text-xs text-gray-500 -mt-1">Foro Ciudadano Guatemala 🇬🇹</div>
+        </div>
+      </div>
+      <div class="hidden md:flex items-center gap-1 text-sm font-medium text-gray-600">
+        <button onclick="navigateTo('home')" id="nav-home" class="px-4 py-2 rounded-lg hover:bg-sky-50 hover:text-sky-700 transition nav-active">Inicio</button>
+        <button onclick="navigateTo('candidates')" id="nav-candidates" class="px-4 py-2 rounded-lg hover:bg-sky-50 hover:text-sky-700 transition">Candidatos</button>
+        <button onclick="navigateTo('newsletter')" id="nav-newsletter" class="px-4 py-2 rounded-lg hover:bg-sky-50 hover:text-sky-700 transition">Newsletter</button>
+        <button onclick="navigateTo('ranking')" id="nav-ranking" class="px-4 py-2 rounded-lg hover:bg-sky-50 hover:text-sky-700 transition">Ranking</button>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="loginBtn" onclick="showLoginModal()" class="text-xs sm:text-sm font-semibold border border-sky-700 text-sky-700 px-3 sm:px-4 py-2 rounded-lg hover:bg-sky-50 transition">Iniciar Sesión</button>
+        <button id="askBtn" onclick="showQuestionModal('all')" class="text-xs sm:text-sm font-semibold text-white bg-sky-700 px-3 sm:px-4 py-2 rounded-lg hover:bg-sky-800 transition shadow-sm">+ Pregunta</button>
+      </div>
+    </div>
+    <div class="flex md:hidden border-t border-gray-100 bg-gray-50 px-2 py-1.5 justify-around text-xs font-medium text-gray-600">
+      <button onclick="navigateTo('home')" class="px-2 py-1 rounded">Inicio</button>
+      <button onclick="navigateTo('candidates')" class="px-2 py-1 rounded">Candidatos</button>
+      <button onclick="navigateTo('newsletter')" class="px-2 py-1 rounded">Newsletter</button>
+      <button onclick="navigateTo('ranking')" class="px-2 py-1 rounded">Ranking</button>
+    </div>
+  </nav>
+
+  <!-- HOME -->
+  <div id="page-home" class="page active">
+    <section class="hero-gradient text-white py-16 px-6">
+      <div class="max-w-4xl mx-auto text-center">
+        <div class="inline-flex items-center gap-2 bg-white/20 text-white text-xs font-semibold px-3 py-1 rounded-full mb-4">
+          <span class="pulse-dot w-2 h-2 bg-sky-300 rounded-full inline-block"></span>
+          Datos en tiempo real
+        </div>
+        <h1 class="text-4xl md:text-5xl font-extrabold mb-4 leading-tight">¡Pregunta a tus candidatos,<br>Guatemala! 🇬🇹</h1>
+        <p class="text-sky-100 text-lg mb-8 max-w-2xl mx-auto">Haz preguntas y vota por las más importantes. Cuando un moderador aprueba tu pregunta, <strong>@GuatePregunta la publica oficialmente</strong> y la comunidad la apoya con Reposts.</p>
+        <div class="flex justify-center gap-8 mt-10">
+          <div class="text-center"><div class="text-3xl font-extrabold" id="stat-candidates">0</div><div class="text-sky-200 text-xs mt-1">Candidatos</div></div>
+          <div class="w-px bg-white/20"></div>
+          <div class="text-center"><div class="text-3xl font-extrabold" id="stat-questions">0</div><div class="text-sky-200 text-xs mt-1">Preguntas</div></div>
+          <div class="w-px bg-white/20"></div>
+          <div class="text-center"><div class="text-3xl font-extrabold" id="stat-votes">0</div><div class="text-sky-200 text-xs mt-1">Votos</div></div>
+          <div class="w-px bg-white/20"></div>
+          <div class="text-center"><div class="text-3xl font-extrabold" id="stat-answered">0%</div><div class="text-sky-200 text-xs mt-1">Respondidas</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="max-w-7xl mx-auto px-4 pt-8">
+      <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+        <h3 class="text-center text-sm font-bold text-gray-500 uppercase tracking-wider mb-5">¿Cómo funciona GuatePregunta?</h3>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+          <div class="p-3"><div class="text-3xl mb-2">✍️</div><div class="text-sm font-bold">1. Tú preguntas</div><div class="text-xs text-gray-500 mt-1">Escribe tu pregunta y vota por las de otros ciudadanos</div></div>
+          <div class="p-3"><div class="text-3xl mb-2">🛡️</div><div class="text-sm font-bold">2. Moderación</div><div class="text-xs text-gray-500 mt-1">Un moderador valida que sea pertinente y respetuosa</div></div>
+          <div class="p-3"><div class="text-3xl mb-2">📢</div><div class="text-sm font-bold">3. @GuatePregunta publica</div><div class="text-xs text-gray-500 mt-1">La cuenta oficial etiqueta al candidato en X</div></div>
+          <div class="p-3"><div class="text-3xl mb-2">🔁</div><div class="text-sm font-bold">4. La comunidad apoya</div><div class="text-xs text-gray-500 mt-1">Todos hacen Repost para generar presión ciudadana</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="max-w-7xl mx-auto px-4 pt-6">
+      <div class="rounded-2xl p-6 flex flex-col md:flex-row items-center justify-between gap-4 shadow-lg" style="background: linear-gradient(to right, #0f4c81, #0284c7)">
+        <div class="text-white">
+          <h3 class="text-xl font-bold mb-1">📢 Pregunta a TODOS los candidatos</h3>
+          <p class="text-sky-100 text-sm">Tu pregunta se enviará a todos los candidatos registrados. @GuatePregunta los etiquetará en X.</p>
+        </div>
+        <button onclick="showQuestionModal('all')" class="bg-white text-sky-700 font-bold px-6 py-3 rounded-xl hover:bg-sky-50 transition whitespace-nowrap shadow text-sm">+ Pregunta General</button>
+      </div>
+    </section>
+
+    <section class="max-w-7xl mx-auto px-4 py-8">
+      <div class="flex items-center justify-between mb-6">
+        <h2 class="text-2xl font-bold">Candidatos</h2>
+        <span class="text-sm text-gray-500">Selecciona un candidato para hacerle una pregunta</span>
+      </div>
+      <div id="candidatesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+    </section>
+
+    <section class="max-w-7xl mx-auto px-4 pb-12">
+      <h2 class="text-2xl font-bold mb-6">🔥 Preguntas Trending</h2>
+      <div id="trendingQuestions" class="space-y-4"></div>
+    </section>
+  </div>
+
+  <!-- CANDIDATES -->
+  <div id="page-candidates" class="page">
+    <div class="max-w-7xl mx-auto px-4 py-10">
+      <h2 class="text-3xl font-bold mb-2">Candidatos</h2>
+      <p class="text-gray-500 mb-8">Explora los candidatos y hazles preguntas ciudadanas.</p>
+      <div id="candidatesGridFull" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+    </div>
+  </div>
+
+  <!-- NEWSLETTER -->
+  <div id="page-newsletter" class="page">
+    <section class="hero-gradient text-white py-14 px-6">
+      <div class="max-w-4xl mx-auto text-center">
+        <div class="inline-flex items-center gap-2 bg-white/20 text-white text-xs font-semibold px-3 py-1 rounded-full mb-4">🗞️ Edición Semanal</div>
+        <h1 class="text-4xl font-extrabold mb-3">Resumen Político Semanal</h1>
+        <p class="text-sky-100 text-lg mb-6">Lo que los candidatos dicen, organizado por tema, para votar informado.</p>
+        <div class="flex flex-col sm:flex-row gap-3 justify-center max-w-md mx-auto">
+          <input id="nlEmail" type="email" placeholder="tu@correo.com" class="flex-1 px-4 py-3 rounded-xl text-gray-900 text-sm outline-none">
+          <button onclick="subscribeNewsletter()" class="bg-white text-sky-700 font-bold px-6 py-3 rounded-xl hover:bg-sky-50 transition text-sm">Suscribirme</button>
+        </div>
+        <p class="text-sky-200 text-xs mt-3">📬 Resumen semanal. Puedes cancelar cuando quieras.</p>
+      </div>
+    </section>
+  </div>
+
+  <!-- RANKING -->
+  <div id="page-ranking" class="page">
+    <div class="max-w-4xl mx-auto px-4 py-10">
+      <h2 class="text-3xl font-bold mb-2">Ranking de Candidatos</h2>
+      <p class="text-gray-500 mb-8">Basado en la cantidad de preguntas ciudadanas respondidas públicamente.</p>
+      <div id="rankingList" class="space-y-4"></div>
+    </div>
+  </div>
+
+  <!-- LOGIN MODAL -->
+  <div id="loginModal" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-overlay bg-black/50">
+    <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-sm w-full mx-4">
+      <div class="text-center mb-6">
+        <h3 class="text-xl font-bold">Únete a GuatePregunta</h3>
+        <p class="text-gray-500 text-sm mt-1">Inicia sesión para votar y hacer preguntas</p>
+      </div>
+      <div class="space-y-3">
+        <button onclick="loginWith('Google')" class="w-full flex items-center justify-center gap-3 border border-gray-200 rounded-xl px-4 py-3 hover:bg-gray-50 transition font-medium text-sm">
+          Continuar con Google
+        </button>
+        <button onclick="loginWith('X')" class="w-full flex items-center justify-center gap-3 bg-black text-white rounded-xl px-4 py-3 hover:bg-gray-900 transition font-medium text-sm">
+          Continuar con X (próximamente)
+        </button>
+      </div>
+      <button onclick="closeLoginModal()" class="w-full mt-4 text-gray-400 text-sm hover:text-gray-600 transition">Cancelar</button>
+    </div>
+  </div>
+
+  <!-- QUESTION MODAL -->
+  <div id="questionModal" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-overlay bg-black/50">
+    <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-lg w-full mx-4">
+      <h3 class="text-xl font-bold mb-1">Hacer una Pregunta</h3>
+      <p class="text-gray-500 text-sm mb-5">Tu pregunta será revisada por un moderador antes de publicarse en X.</p>
+      <div class="space-y-4">
+        <div>
+          <label class="text-sm font-semibold text-gray-700 block mb-1">Candidato</label>
+          <select id="questionCandidate" class="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-sky-500">
+            <option value="all">📢 Todos los candidatos</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-sm font-semibold text-gray-700 block mb-1">Categoría</label>
+          <select id="questionCategory" class="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-sky-500">
+            <option>Economía</option>
+            <option>Finanzas y Empleo</option>
+            <option>Seguridad</option>
+            <option>Educación</option>
+            <option>Salud</option>
+            <option>Medio Ambiente</option>
+            <option>Corrupción</option>
+            <option>Otro</option>
+          </select>
+        </div>
+        <div>
+          <label class="text-sm font-semibold text-gray-700 block mb-1">Tu Pregunta</label>
+          <textarea id="questionText" rows="3" maxlength="280" placeholder="Escribe una pregunta clara y específica..." class="w-full border border-gray-200 rounded-xl px-4 py-3 text-sm outline-none focus:border-sky-500 resize-none"></textarea>
+          <div class="text-right text-xs text-gray-400 mt-1"><span id="charCount">0</span>/280</div>
+        </div>
+      </div>
+      <div class="flex gap-3 mt-6">
+        <button onclick="closeQuestionModal()" class="flex-1 border border-gray-200 text-gray-600 py-3 rounded-xl font-semibold text-sm hover:bg-gray-50 transition">Cancelar</button>
+        <button onclick="submitQuestion()" class="flex-1 text-white py-3 rounded-xl font-semibold text-sm hover:opacity-90 transition bg-sky-700">Enviar Pregunta</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="hidden fixed bottom-6 right-6 z-50 bg-gray-900 text-white px-5 py-3 rounded-xl shadow-2xl text-sm font-medium">
+    <span id="toastMsg"></span>
+  </div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import {
+    getFirestore, collection, addDoc, onSnapshot, query, orderBy,
+    updateDoc, doc, setDoc, increment, serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+  import {
+    getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut
+  } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyDbNgB31tMY2ywL0bd7JPZOrBa8ixv2fzE",
+    authDomain: "guatepregunta-3d200.firebaseapp.com",
+    projectId: "guatepregunta-3d200",
+    storageBucket: "guatepregunta-3d200.firebasestorage.app",
+    messagingSenderId: "33666380154",
+    appId: "1:33666380154:web:fde56b42f307e08b6b26c3",
+    measurementId: "G-BE97YDFQW6"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const auth = getAuth(app);
+
+  let currentUser = null;
+  let candidatesList = [];
+  let questionsList = [];
+
+  // ---------- Utilidades ----------
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const showToast = (msg) => {
+    const t = document.getElementById('toast');
+    document.getElementById('toastMsg').textContent = msg;
+    t.classList.remove('hidden');
+    setTimeout(() => t.classList.add('hidden'), 4000);
+  };
+  const statusClass = (s) => ({
+    respondida: 'status-respondida', publicada: 'status-publicada', rechazada: 'status-rechazada'
+  })[s] || 'status-pendiente';
+
+  // ---------- Navegación ----------
+  window.navigateTo = (page) => {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('[id^="nav-"]').forEach(n => n.classList.remove('nav-active'));
+    document.getElementById(`page-${page}`).classList.add('active');
+    const nav = document.getElementById(`nav-${page}`);
+    if (nav) nav.classList.add('nav-active');
+    window.scrollTo(0, 0);
+  };
+
+  // ---------- Modales ----------
+  window.showLoginModal = () => document.getElementById('loginModal').classList.remove('hidden');
+  window.closeLoginModal = () => document.getElementById('loginModal').classList.add('hidden');
+  window.closeQuestionModal = () => document.getElementById('questionModal').classList.add('hidden');
+
+  window.showQuestionModal = (handle = 'all') => {
+    if (!currentUser) return showLoginModal();
+    document.getElementById('questionCandidate').value = handle || 'all';
+    document.getElementById('questionModal').classList.remove('hidden');
+  };
+
+  document.getElementById('questionText').addEventListener('input', (e) => {
+    document.getElementById('charCount').textContent = e.target.value.length;
+  });
+
+  // ---------- Autenticación ----------
+  onAuthStateChanged(auth, (user) => {
+    currentUser = user;
+    const btn = document.getElementById('loginBtn');
+    if (user) {
+      const first = (user.displayName || 'Ciudadano').split(' ')[0];
+      btn.textContent = `👤 ${first}`;
+      btn.onclick = () => { if (confirm('¿Cerrar sesión?')) signOut(auth); };
+    } else {
+      btn.textContent = 'Iniciar Sesión';
+      btn.onclick = showLoginModal;
+    }
+  });
+
+  window.loginWith = async (provider) => {
+    if (provider !== 'Google') {
+      alert('Por ahora usa "Continuar con Google" para esta prueba piloto.');
+      return;
+    }
+    try {
+      await signInWithPopup(auth, new GoogleAuthProvider());
+      closeLoginModal();
+    } catch (error) {
+      alert('Error al iniciar sesión: ' + error.message);
+    }
+  };
+
+  // ---------- Candidatos (Firestore en vivo) ----------
+  onSnapshot(collection(db, 'candidates'), (snapshot) => {
+    candidatesList = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    document.getElementById('stat-candidates').textContent = candidatesList.length;
+
+    const select = document.getElementById('questionCandidate');
+    const current = select.value;
+    select.innerHTML = '<option value="all">📢 Todos los candidatos</option>' +
+      candidatesList.map(c => `<option value="${esc(c.twitter_handle)}">${esc(c.name)} (${esc(c.party || 'Independiente')})</option>`).join('');
+    select.value = current || 'all';
+
+    const cards = candidatesList.map(c => `
+      <div class="card-hover bg-white rounded-2xl border border-gray-100 p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="font-bold text-gray-900">${esc(c.name)}</h3>
+            <span class="text-xs font-semibold text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-full">${esc(c.party || 'Sin partido')}</span>
+          </div>
+          <a href="https://x.com/${esc(c.twitter_handle)}" target="_blank" rel="noopener" class="text-xs text-gray-500 hover:text-black font-medium">@${esc(c.twitter_handle)} ↗</a>
+        </div>
+        <button onclick="showQuestionModal('${esc(c.twitter_handle)}')" class="w-full mt-2 bg-gray-50 hover:bg-sky-50 text-sky-700 font-semibold py-2 rounded-xl text-xs transition">
+          + Hacer pregunta
+        </button>
+      </div>`).join('');
+
+    document.getElementById('candidatesGrid').innerHTML = cards;
+    document.getElementById('candidatesGridFull').innerHTML = cards;
+
+    const sorted = [...candidatesList].sort((a, b) => (b.answered_count || 0) - (a.answered_count || 0));
+    document.getElementById('rankingList').innerHTML = sorted.map((c, i) => `
+      <div class="bg-white rounded-xl border border-gray-100 p-4 flex items-center justify-between shadow-sm">
+        <div class="flex items-center gap-4">
+          <span class="font-extrabold text-lg text-sky-700">#${i + 1}</span>
+          <div>
+            <div class="font-bold">${esc(c.name)}</div>
+            <div class="text-xs text-gray-500">${esc(c.party || '')} · @${esc(c.twitter_handle)}</div>
+          </div>
+        </div>
+        <div class="text-right">
+          <span class="font-bold text-gray-900">${c.answered_count || 0}</span>
+          <span class="text-xs text-gray-400 block">respondidas</span>
+        </div>
+      </div>`).join('') || '<p class="text-gray-400 text-sm">Aún no hay candidatos registrados.</p>';
+  });
+
+  // ---------- Preguntas (Firestore en vivo) ----------
+  const qQuery = query(collection(db, 'questions'), orderBy('votes', 'desc'));
+  onSnapshot(qQuery, (snapshot) => {
+    questionsList = snapshot.docs.map(d => ({ id: d.id, ...d.data() }))
+      .filter(q => q.status !== 'rechazada');
+
+    // Estadísticas del hero
+    const total = questionsList.length;
+    const totalVotes = questionsList.reduce((s, q) => s + (q.votes || 0), 0);
+    const answered = questionsList.filter(q => q.status === 'respondida').length;
+    document.getElementById('stat-questions').textContent = total.toLocaleString();
+    document.getElementById('stat-votes').textContent = totalVotes.toLocaleString();
+    document.getElementById('stat-answered').textContent = total ? Math.round(answered / total * 100) + '%' : '0%';
+
+    const container = document.getElementById('trendingQuestions');
+    if (questionsList.length === 0) {
+      container.innerHTML = '<p class="text-gray-400 text-sm">Aún no hay preguntas. ¡Sé el primero en preguntar!</p>';
+      return;
+    }
+
+    container.innerHTML = questionsList.slice(0, 10).map(q => {
+      const target = q.candidate_handle === 'all' ? '📢 Todos los candidatos' : `@${esc(q.candidate_handle)}`;
+      return `
+        <div class="card-hover bg-white rounded-2xl border border-gray-100 p-5 shadow-sm flex gap-4">
+          <button onclick="voteQuestion('${esc(q.id)}')" class="flex flex-col items-center justify-center bg-sky-50 hover:bg-sky-100 text-sky-700 rounded-xl px-3 py-2 h-fit transition">
+            <span class="text-xs font-bold">▲</span>
+            <span class="font-extrabold text-sm">${(q.votes || 0).toLocaleString()}</span>
+          </button>
+          <div class="flex-1">
+            <div class="flex items-center gap-2 flex-wrap text-xs text-gray-500 mb-1">
+              <span class="font-bold text-sky-700">${target}</span>
+              <span class="bg-gray-100 px-2 py-0.5 rounded-full">${esc(q.category)}</span>
+              <span class="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full ${statusClass(q.status)}">${esc(q.status)}</span>
+            </div>
+            <p class="text-gray-900 font-medium text-sm">${esc(q.content)}</p>
+            ${q.answer_text ? `
+              <div class="mt-3 bg-green-50 border-l-4 border-green-500 p-3 rounded-r-xl text-xs text-gray-800">
+                <strong>Respuesta en X:</strong> "${esc(q.answer_text)}"
+                ${q.answer_url ? `<a href="${esc(q.answer_url)}" target="_blank" rel="noopener" class="text-sky-600 underline ml-1">Ver tuit ↗</a>` : ''}
+              </div>` : ''}
+          </div>
+        </div>`;
+    }).join('');
+  });
+
+  // ---------- Enviar pregunta ----------
+  window.submitQuestion = async () => {
+    if (!currentUser) {
+      closeQuestionModal();
+      return showLoginModal();
+    }
+    const handle = document.getElementById('questionCandidate').value;
+    const category = document.getElementById('questionCategory').value;
+    const content = document.getElementById('questionText').value.trim();
+
+    if (!content || content.length > 280) {
+      alert('Escribe una pregunta válida (máximo 280 caracteres).');
+      return;
+    }
+
+    try {
+      await addDoc(collection(db, 'questions'), {
+        candidate_handle: handle,
+        category,
+        content,
+        author_uid: currentUser.uid,
+        votes: 1,
+        status: 'pendiente',
+        created_at: serverTimestamp()
+      });
+      document.getElementById('questionText').value = '';
+      document.getElementById('charCount').textContent = '0';
+      closeQuestionModal();
+      alert('✅ ¡Pregunta enviada! Pasará a moderación antes de publicarse en @GuatePregunta.');
+    } catch (error) {
+      alert('Error al enviar: ' + error.message);
+    }
+  };
+
+  // ---------- Votar (una vez por usuario) ----------
+  window.voteQuestion = async (questionId) => {
+    if (!currentUser) return showLoginModal();
+    try {
+      // Requiere reglas de Firestore que impidan votar dos veces (ver nota abajo)
+      await setDoc(doc(db, 'questions', questionId, 'voters', currentUser.uid), {
+        created_at: serverTimestamp()
+      });
+      await updateDoc(doc(db, 'questions', questionId), { votes: increment(1) });
+      showToast('¡Voto registrado! 🗳️');
+    } catch (error) {
+      showToast('Ya votaste por esta pregunta o no tienes permiso.');
+    }
+  };
+
+  // ---------- Newsletter ----------
+  window.subscribeNewsletter = async () => {
+    const input = document.getElementById('nlEmail');
+    const email = input.value.trim();
+    if (!email || !email.includes('@')) return alert('Ingresa un correo válido.');
+    try {
+      await addDoc(collection(db, 'newsletter_subscribers'), { email, created_at: serverTimestamp() });
+      input.value = '';
+      alert('📬 ¡Suscrito al Resumen Político Semanal!');
+    } catch (error) {
+      alert('Error al suscribirte: ' + error.message);
+    }
+  };
+
+  // Mostrar Inicio al cargar
+  navigateTo('home');
+</script>
+</body>
+</html>
