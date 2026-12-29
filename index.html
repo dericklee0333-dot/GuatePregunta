@@ -45,6 +45,7 @@
         <button onclick="navigateTo('candidates')" id="nav-candidates" class="px-4 py-2 rounded-lg hover:bg-sky-50 hover:text-sky-700 transition">Candidatos</button>
         <button onclick="navigateTo('newsletter')" id="nav-newsletter" class="px-4 py-2 rounded-lg hover:bg-sky-50 hover:text-sky-700 transition">Newsletter</button>
         <button onclick="navigateTo('ranking')" id="nav-ranking" class="px-4 py-2 rounded-lg hover:bg-sky-50 hover:text-sky-700 transition">Ranking</button>
+        <button onclick="navigateTo('admin')" id="nav-admin" class="hidden px-4 py-2 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 font-bold transition">🛡️ Moderar (<span id="pendingCount">0</span>)</button>
       </div>
       <div class="flex items-center gap-2">
         <button id="loginBtn" onclick="showLoginModal()" class="text-xs sm:text-sm font-semibold border border-sky-700 text-sky-700 px-3 sm:px-4 py-2 rounded-lg hover:bg-sky-50 transition">Iniciar Sesión</button>
@@ -150,7 +151,20 @@
       <div id="rankingList" class="space-y-4"></div>
     </div>
   </div>
-
+  <!-- ADMIN / MODERACIÓN -->
+  <div id="page-admin" class="page">
+    <div class="max-w-4xl mx-auto px-4 py-10">
+      <div class="flex items-center justify-between mb-6">
+        <div>
+          <h2 class="text-3xl font-bold text-gray-900">🛡️ Panel de Moderación</h2>
+          <p class="text-gray-500 text-sm">Revisa preguntas pendientes. Al aprobar, @GuatePregunta las publicará automáticamente en X.</p>
+        </div>
+      </div>
+      <div id="adminPendingList" class="space-y-4">
+        <p class="text-gray-400 text-sm">Cargando preguntas pendientes...</p>
+      </div>
+    </div>
+  </div>
   <!-- LOGIN MODAL -->
   <div id="loginModal" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-overlay bg-black/50">
     <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-sm w-full mx-4">
@@ -240,7 +254,9 @@
   let currentUser = null;
   let candidatesList = [];
   let questionsList = [];
-
+  
+const ADMIN_UID = 'bWtwzD418gSiBO9fm8vy5fo6rEF2';
+  
   // ---------- Utilidades ----------
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const showToast = (msg) => {
@@ -254,7 +270,9 @@
   })[s] || 'status-pendiente';
 
   // ---------- Navegación ----------
-  window.navigateTo = (page) => {
+  window.navigateTo = (page) => {if (page === 'admin' && (!currentUser || currentUser.uid !== ADMIN_UID)) {
+  page = 'home';
+}
     document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('[id^="nav-"]').forEach(n => n.classList.remove('nav-active'));
     document.getElementById(`page-${page}`).classList.add('active');
@@ -279,7 +297,22 @@
   });
 
   // ---------- Autenticación ----------
-  onAuthStateChanged(auth, (user) => {
+  onAuthStateChanged(auth, (user) => { onAuthStateChanged(auth, (user) => {
+  currentUser = user;
+  const btn = document.getElementById('loginBtn');
+  const adminNav = document.getElementById('nav-admin');
+  if (user) {
+    const first = (user.displayName || 'Ciudadano').split(' ')[0];
+    btn.textContent = `👤 ${first}`;
+    btn.onclick = () => { if (confirm('¿Cerrar sesión?')) signOut(auth); };
+    if (user.uid === ADMIN_UID && adminNav) adminNav.classList.remove('hidden');
+    else if (adminNav) adminNav.classList.add('hidden');
+  } else {
+    btn.textContent = 'Iniciar Sesión';
+    btn.onclick = showLoginModal;
+    if (adminNav) adminNav.classList.add('hidden');
+  }
+});
     currentUser = user;
     const btn = document.getElementById('loginBtn');
     if (user) {
@@ -355,7 +388,8 @@
   onSnapshot(qQuery, (snapshot) => {
     questionsList = snapshot.docs.map(d => ({ id: d.id, ...d.data() }))
       .filter(q => q.status !== 'rechazada');
-
+    renderAdminPending();
+    
     // Estadísticas del hero
     const total = questionsList.length;
     const totalVotes = questionsList.reduce((s, q) => s + (q.votes || 0), 0);
@@ -457,6 +491,87 @@
       alert('Error al suscribirte: ' + error.message);
     }
   };
+ // ---------- Panel de Moderación (Solo Admin) ----------  <-- PEGA DESDE AQUÍ
+  function renderAdminPending() {
+    const pending = questionsList.filter(q => q.status === 'pendiente');
+    const badge = document.getElementById('pendingCount');
+    if (badge) badge.textContent = pending.length;
+
+    const container = document.getElementById('adminPendingList');
+    if (!container) return;
+
+    if (pending.length === 0) {
+      container.innerHTML = '<div class="bg-white rounded-2xl border border-gray-100 p-8 text-center text-gray-400 text-sm">🎉 No hay preguntas pendientes por revisar.</div>';
+      return;
+    }
+
+    container.innerHTML = pending.map(q => {
+      const target = q.candidate_handle === 'all' ? '📢 Todos los candidatos' : `@${esc(q.candidate_handle)}`;
+      return `
+        <div class="bg-white rounded-2xl border border-amber-200 p-5 shadow-sm">
+          <div class="flex items-center justify-between flex-wrap gap-2 text-xs text-gray-500 mb-2">
+            <div>
+              <span class="font-bold text-sky-700">${target}</span> ·
+              <span class="bg-gray-100 px-2 py-0.5 rounded-full">${esc(q.category)}</span> ·
+              <span>▲ ${q.votes || 0} votos</span>
+            </div>
+            <span class="text-gray-400">ID: ${esc(q.id)}</span>
+          </div>
+          <p class="text-gray-900 font-medium text-base mb-4">"${esc(q.content)}"</p>
+          <div class="flex gap-3">
+            <button onclick="approveQuestion('${esc(q.id)}', this)" class="bg-green-600 hover:bg-green-700 text-white font-semibold px-4 py-2 rounded-xl text-xs transition shadow-sm">
+              ✅ Aprobar y Publicar en X
+            </button>
+            <button onclick="rejectQuestion('${esc(q.id)}')" class="bg-red-50 hover:bg-red-100 text-red-700 font-semibold px-4 py-2 rounded-xl text-xs transition">
+              ❌ Rechazar
+            </button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  window.approveQuestion = async (questionId, btn) => {
+    if (!currentUser || currentUser.uid !== ADMIN_UID) return;
+    const originalText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Publicando en X...';
+
+    try {
+      const res = await fetch('/api/publish-x', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ questionId })
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        showToast('📢 ¡Pregunta aprobada y publicada en @GuatePregunta!');
+      } else {
+        alert('Error al publicar en X: ' + (data.error || 'Revisa los logs en Vercel'));
+        btn.disabled = false;
+        btn.textContent = originalText;
+      }
+    } catch (error) {
+      alert('Error de conexión: ' + error.message);
+      btn.disabled = false;
+      btn.textContent = originalText;
+    }
+  };
+
+  window.rejectQuestion = async (questionId) => {
+    if (!currentUser || currentUser.uid !== ADMIN_UID) return;
+    if (!confirm('¿Rechazar y ocultar esta pregunta?')) return;
+    try {
+      await updateDoc(doc(db, 'questions', questionId), {
+        status: 'rechazada',
+        moderated_at: serverTimestamp()
+      });
+      showToast('❌ Pregunta rechazada.');
+    } catch (error) {
+      alert('Error al rechazar: ' + error.message);
+    }
+  };
+  // <-- HASTA AQUÍ (Justo arriba de navigateTo('home'))
 
   // Mostrar Inicio al cargar
   navigateTo('home');
