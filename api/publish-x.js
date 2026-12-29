@@ -66,10 +66,36 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const { questionId, questionText, candidateHandle, category } = req.body;
+    const { questionId } = req.body;
+    if (!questionId) {
+      return res.status(400).json({ error: 'Falta el questionId' });
+    }
 
-    const handle = candidateHandle.startsWith('@') ? candidateHandle : `@${candidateHandle}`;
-    const tweetText = `🗳️ Pregunta ciudadana (${category}) para ${handle}:\n\n"${questionText}"\n\n#GuatePregunta`;
+    // 1. Leer la pregunta directamente desde Firestore usando tu estructura real
+    const qDoc = await db.collection('questions').doc(questionId).get();
+    if (!qDoc.exists) {
+      return res.status(404).json({ error: 'Pregunta no encontrada en Firestore' });
+    }
+
+    const { content, candidate_handle, category } = qDoc.data();
+
+    // 2. Resolver si va dirigida a un candidato o a "all" (todos los registrados)
+    let targetHandles = '';
+    if (candidate_handle === 'all') {
+      const candSnap = await db.collection('candidates').get();
+      const handles = [];
+      candSnap.forEach((doc) => {
+        const h = doc.data().handle || doc.data().x_handle || doc.id;
+        if (h) handles.push(h.startsWith('@') ? h : `@${h}`);
+      });
+      targetHandles = handles.length > 0 ? handles.join(' ') : 'los candidatos';
+    } else {
+      targetHandles = candidate_handle.startsWith('@')
+        ? candidate_handle
+        : `@${candidate_handle}`;
+    }
+
+    const tweetText = `🗳️ Pregunta ciudadana (${category}) para ${targetHandles}:\n\n"${content}"\n\n#GuatePregunta`;
 
     if (tweetText.length > 280) {
       return res.status(400).json({
@@ -77,9 +103,10 @@ module.exports = async function handler(req, res) {
       });
     }
 
+    // 3. Obtener tokens OAuth 2.0 y publicar
     const tokenDoc = await db.collection('config').doc('x_oauth').get();
     if (!tokenDoc.exists) {
-      return res.status(500).json({ error: 'Tokens OAuth no configurados en Firestore' });
+      return res.status(500).json({ error: 'Tokens OAuth no configurados en config/x_oauth' });
     }
 
     let { accessToken, refreshToken } = tokenDoc.data();
@@ -97,14 +124,13 @@ module.exports = async function handler(req, res) {
       return res.status(xResponse.status).json({ error: 'Error al publicar en X', details: xData });
     }
 
-    if (questionId) {
-      await db.collection('questions').doc(questionId).update({
-        status: 'published',
-        tweetId: xData.data.id,
-        tweetUrl: `${X_WEB_BASE}/GuatePregunta/status/${xData.data.id}`,
-        publishedAt: new Date().toISOString(),
-      });
-    }
+    // 4. Actualizar estado y guardar enlace del tuit en Firestore
+    await db.collection('questions').doc(questionId).update({
+      status: 'aprobada',
+      tweet_id: xData.data.id,
+      tweet_url: `${X_WEB_BASE}/GuatePregunta/status/${xData.data.id}`,
+      published_at: new Date().toISOString(),
+    });
 
     return res.status(200).json({ success: true, tweetId: xData.data.id });
   } catch (error) {
