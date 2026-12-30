@@ -88,7 +88,7 @@ export default async function handler(req, res) {
         continue;
       }
 
-      const answerUrl = `https://x.com{authorHandle}/status/${tweet.id}`;
+      const answerUrl = `https://x.com/${authorHandle}/status/${tweet.id}`;
       const candidateRef = db.collection('candidates').doc(candidatesByHandle[authorHandle].id);
 
       const batch = db.batch();
