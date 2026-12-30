@@ -313,17 +313,6 @@ const ADMIN_UID = 'bWtwzD418gSiBO9fm8vy5fo6rEF2';
       if (adminNav) adminNav.classList.add('hidden');
     }
   });
-    currentUser = user;
-    const btn = document.getElementById('loginBtn');
-    if (user) {
-      const first = (user.displayName || 'Ciudadano').split(' ')[0];
-      btn.textContent = `👤 ${first}`;
-      btn.onclick = () => { if (confirm('¿Cerrar sesión?')) signOut(auth); };
-    } else {
-      btn.textContent = 'Iniciar Sesión';
-      btn.onclick = showLoginModal;
-    }
-  });
 
   window.loginWith = async (provider) => {
     if (provider !== 'Google') {
