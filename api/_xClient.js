@@ -21,7 +21,7 @@ export async function xFetch(endpoint, options = {}) {
   let { accessToken, refreshToken } = tokenSnap.data();
 
   const makeRequest = (token) =>
-    fetch(`https://x.com${endpoint}`, {
+    fetch(`https://api.x.com${endpoint}`, {
       ...options,
       headers: {
         Authorization: `Bearer ${token}`,
@@ -37,7 +37,7 @@ export async function xFetch(endpoint, options = {}) {
       `${process.env.X_CLIENT_ID}:${process.env.X_CLIENT_SECRET}`
     ).toString('base64');
 
-    const refreshRes = await fetch('https://x.com', {
+    const refreshRes = await fetch('https://api.x.com/2/oauth2/token', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
