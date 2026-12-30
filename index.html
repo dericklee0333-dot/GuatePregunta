@@ -231,7 +231,7 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
   import {
     getFirestore, collection, addDoc, onSnapshot, query, orderBy,
-    updateDoc, doc, setDoc, increment, serverTimestamp
+    updateDoc, doc, setDoc, increment, serverTimestamp, runTransaction
   } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
   import {
     getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged, signOut
@@ -297,22 +297,22 @@ const ADMIN_UID = 'bWtwzD418gSiBO9fm8vy5fo6rEF2';
   });
 
   // ---------- Autenticación ----------
-  onAuthStateChanged(auth, (user) => { onAuthStateChanged(auth, (user) => {
-  currentUser = user;
-  const btn = document.getElementById('loginBtn');
-  const adminNav = document.getElementById('nav-admin');
-  if (user) {
-    const first = (user.displayName || 'Ciudadano').split(' ')[0];
-    btn.textContent = `👤 ${first}`;
-    btn.onclick = () => { if (confirm('¿Cerrar sesión?')) signOut(auth); };
-    if (user.uid === ADMIN_UID && adminNav) adminNav.classList.remove('hidden');
-    else if (adminNav) adminNav.classList.add('hidden');
-  } else {
-    btn.textContent = 'Iniciar Sesión';
-    btn.onclick = showLoginModal;
-    if (adminNav) adminNav.classList.add('hidden');
-  }
-});
+  onAuthStateChanged(auth, (user) => {
+    currentUser = user;
+    const btn = document.getElementById('loginBtn');
+    const adminNav = document.getElementById('nav-admin');
+    if (user) {
+      const first = (user.displayName || 'Ciudadano').split(' ')[0];
+      btn.textContent = `👤 ${first}`;
+      btn.onclick = () => { if (confirm('¿Cerrar sesión?')) signOut(auth); };
+      if (user.uid === ADMIN_UID && adminNav) adminNav.classList.remove('hidden');
+      else if (adminNav) adminNav.classList.add('hidden');
+    } else {
+      btn.textContent = 'Iniciar Sesión';
+      btn.onclick = showLoginModal;
+      if (adminNav) adminNav.classList.add('hidden');
+    }
+  });
     currentUser = user;
     const btn = document.getElementById('loginBtn');
     if (user) {
@@ -464,17 +464,34 @@ const ADMIN_UID = 'bWtwzD418gSiBO9fm8vy5fo6rEF2';
   };
 
   // ---------- Votar (una vez por usuario) ----------
-  window.voteQuestion = async (questionId) => {
+ window.voteQuestion = async (questionId) => {
     if (!currentUser) return showLoginModal();
+
+    const questionRef = doc(db, 'questions', questionId);
+    const voterRef = doc(db, 'questions', questionId, 'voters', currentUser.uid);
+
     try {
-      // Requiere reglas de Firestore que impidan votar dos veces (ver nota abajo)
-      await setDoc(doc(db, 'questions', questionId, 'voters', currentUser.uid), {
-        created_at: serverTimestamp()
+      await runTransaction(db, async (transaction) => {
+        const voterSnap = await transaction.get(voterRef);
+        if (voterSnap.exists()) {
+          throw new Error('YA_VOTO');
+        }
+        transaction.set(voterRef, {
+          created_at: serverTimestamp()
+        });
+        transaction.update(questionRef, {
+          votes: increment(1)
+        });
       });
-      await updateDoc(doc(db, 'questions', questionId), { votes: increment(1) });
+
       showToast('¡Voto registrado! 🗳️');
     } catch (error) {
-      showToast('Ya votaste por esta pregunta o no tienes permiso.');
+      if (error.message === 'YA_VOTO' || error.code === 'permission-denied') {
+        showToast('⚠️ Ya votaste por esta pregunta.');
+      } else {
+        console.error('Error al votar:', error);
+        showToast('No se pudo registrar tu voto.');
+      }
     }
   };
 
@@ -537,9 +554,13 @@ const ADMIN_UID = 'bWtwzD418gSiBO9fm8vy5fo6rEF2';
     btn.textContent = 'Publicando en X...';
 
     try {
+      const idToken = await currentUser.getIdToken();
       const res = await fetch('/api/publish-x', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`
+        },
         body: JSON.stringify({ questionId })
       });
       const data = await res.json();
