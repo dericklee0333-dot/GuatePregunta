@@ -1,139 +1,99 @@
-const admin = require('firebase-admin');
+import admin from 'firebase-admin';
+import { db, auth, xFetch } from './_xClient.js';
 
-if (!admin.apps.length) {
-  admin.initializeApp({
-    credential: admin.credential.cert({
-      projectId: process.env.FIREBASE_PROJECT_ID,
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-      privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n'),
-    }),
-  });
-}
+const ADMIN_UID = 'bWtwzD418gSiBO9fm8vy5fo6rEF2';
+const X_WEB_BASE = 'https://x.com';
 
-const db = admin.firestore();
-
-const X_API_BASE = ['https://', 'api.', 'x.com'].join('');
-const X_WEB_BASE = ['https://', 'x.com'].join('');
-
-async function refreshXTokens(currentRefreshToken) {
-  const credentials = Buffer.from(
-    `${process.env.X_CLIENT_ID}:${process.env.X_CLIENT_SECRET}`
-  ).toString('base64');
-
-  const res = await fetch(`${X_API_BASE}/2/oauth2/token`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/x-www-form-urlencoded',
-      Authorization: `Basic ${credentials}`,
-    },
-    body: new URLSearchParams({
-      refresh_token: currentRefreshToken,
-      grant_type: 'refresh_token',
-      client_id: process.env.X_CLIENT_ID,
-    }),
-  });
-
-  if (!res.ok) {
-    const err = await res.text();
-    throw new Error(`Error renovando token X: ${err}`);
-  }
-
-  const data = await res.json();
-
-  await db.collection('config').doc('x_oauth').set({
-    accessToken: data.access_token,
-    refreshToken: data.refresh_token,
-    updatedAt: new Date().toISOString(),
-  });
-
-  return data.access_token;
-}
-
-async function postTweet(text, accessToken) {
-  return fetch(`${X_API_BASE}/2/tweets`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
-    },
-    body: JSON.stringify({ text }),
-  });
-}
-
-module.exports = async function handler(req, res) {
+export default async function handler(req, res) {
   if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Método no permitido' });
+    return res.status(405).json({ success: false, error: 'Método no permitido' });
   }
 
   try {
-    const { questionId } = req.body;
+    // 1. Verificar identidad del administrador
+    const authHeader = req.headers.authorization || '';
+    const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+    if (!idToken) {
+      return res.status(401).json({ success: false, error: 'Token de autenticación requerido' });
+    }
+
+    const decoded = await auth.verifyIdToken(idToken);
+    if (decoded.uid !== ADMIN_UID) {
+      return res.status(403).json({ success: false, error: 'No autorizado' });
+    }
+
+    // 2. Obtener pregunta
+    const { questionId } = req.body || {};
     if (!questionId) {
-      return res.status(400).json({ error: 'Falta el questionId' });
+      return res.status(400).json({ success: false, error: 'Falta questionId' });
     }
 
-    // 1. Leer la pregunta directamente desde Firestore usando tu estructura real
-    const qDoc = await db.collection('questions').doc(questionId).get();
-    if (!qDoc.exists) {
-      return res.status(404).json({ error: 'Pregunta no encontrada en Firestore' });
+    const qRef = db.collection('questions').doc(questionId);
+    const qSnap = await qRef.get();
+    if (!qSnap.exists) {
+      return res.status(404).json({ success: false, error: 'Pregunta no encontrada' });
     }
 
-    const { content, candidate_handle, category } = qDoc.data();
+    const question = qSnap.data();
+    if (question.status === 'publicada' || question.status === 'aprobada') {
+      return res.status(400).json({ success: false, error: 'Esta pregunta ya fue publicada' });
+    }
 
-    // 2. Resolver si va dirigida a un candidato o a "all" (todos los registrados)
-    let targetHandles = '';
-    if (candidate_handle === 'all') {
+    // 3. Resolver @handles
+    let mentions = '';
+    if (question.candidate_handle === 'all') {
       const candSnap = await db.collection('candidates').get();
-      const handles = [];
-      candSnap.forEach((doc) => {
-        const h = doc.data().handle || doc.data().x_handle || doc.id;
-        if (h) handles.push(h.startsWith('@') ? h : `@${h}`);
-      });
-      targetHandles = handles.length > 0 ? handles.join(' ') : 'los candidatos';
+      const handles = candSnap.docs
+        .map((d) => d.data().twitter_handle || d.data().candidate_handle || '')
+        .filter(Boolean)
+        .map((h) => `@${h.replace(/^@/, '')}`);
+      mentions = handles.join(' ');
     } else {
-      targetHandles = candidate_handle.startsWith('@')
-        ? candidate_handle
-        : `@${candidate_handle}`;
+      const cleanHandle = String(question.candidate_handle || '').replace(/^@/, '');
+      mentions = cleanHandle ? `@${cleanHandle}` : '';
     }
 
-    const tweetText = `🗳️ Pregunta ciudadana (${category}) para ${targetHandles}:\n\n"${content}"\n\n#GuatePregunta`;
+    // 4. Construir texto del tuit SIN URLs (<= 280 caracteres)
+    const header = `🇬🇹 Pregunta ciudadana (${question.category}):\n\n`;
+    const footer = mentions ? `\n\n${mentions}` : '';
+    const maxQuestionLen = 280 - header.length - footer.length;
 
-    if (tweetText.length > 280) {
-      return res.status(400).json({
-        error: `El tuit excede los 280 caracteres (${tweetText.length})`,
-      });
+    let cleanContent = String(question.content || '').trim();
+    if (cleanContent.length > maxQuestionLen) {
+      cleanContent = cleanContent.slice(0, maxQuestionLen - 1) + '…';
     }
 
-    // 3. Obtener tokens OAuth 2.0 y publicar
-    const tokenDoc = await db.collection('config').doc('x_oauth').get();
-    if (!tokenDoc.exists) {
-      return res.status(500).json({ error: 'Tokens OAuth no configurados en config/x_oauth' });
-    }
+    const tweetText = `${header}${cleanContent}${footer}`;
 
-    let { accessToken, refreshToken } = tokenDoc.data();
-
-    let xResponse = await postTweet(tweetText, accessToken);
-
-    if (xResponse.status === 401) {
-      accessToken = await refreshXTokens(refreshToken);
-      xResponse = await postTweet(tweetText, accessToken);
-    }
-
-    const xData = await xResponse.json();
-
-    if (!xResponse.ok) {
-      return res.status(xResponse.status).json({ error: 'Error al publicar en X', details: xData });
-    }
-
-    // 4. Actualizar estado y guardar enlace del tuit en Firestore
-    await db.collection('questions').doc(questionId).update({
-      status: 'aprobada',
-      tweet_id: xData.data.id,
-      tweet_url: `${X_WEB_BASE}/GuatePregunta/status/${xData.data.id}`,
-      published_at: new Date().toISOString(),
+    // 5. Publicar en X API v2
+    const xRes = await xFetch('/2/tweets', {
+      method: 'POST',
+      body: JSON.stringify({ text: tweetText }),
     });
 
-    return res.status(200).json({ success: true, tweetId: xData.data.id });
+    const xData = await xRes.json();
+    if (!xRes.ok) {
+      return res.status(xRes.status).json({
+        success: false,
+        error: xData.detail || xData.title || 'Error en X API',
+      });
+    }
+
+    const tweetId = xData.data.id;
+    const tweetUrl = `${X_WEB_BASE}/GuatePregunta/status/${tweetId}`;
+
+    // 6. Actualizar Firestore
+    await qRef.update({
+      status: 'publicada',
+      tweet_id: tweetId,
+      tweet_url: tweetUrl,
+      published_at: admin.firestore.FieldValue.serverTimestamp(),
+    });
+
+    return res.status(200).json({ success: true, tweetId, tweetUrl });
   } catch (error) {
-    return res.status(500).json({ error: error.message });
+    console.error('Error en publish-x:', error);
+    return res.status(500).json({ success: false, error: error.message });
   }
-};
+}
+
